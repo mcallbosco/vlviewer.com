@@ -132,7 +132,7 @@ export default async function Post({ params }: Props) {
             <p className="text-xl text-gray-400">{postData.description}</p>
           </div>
 
-          <div className="prose prose-invert prose-blue max-w-none [overflow-wrap:anywhere]">
+          <div className="prose prose-invert prose-blue max-w-none [overflow-wrap:break-word]">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
