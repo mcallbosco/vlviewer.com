@@ -136,6 +136,11 @@ export default async function Post({ params }: Props) {
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
+                table: ({ node: _node, ...props }) => (
+                  <div role="region" aria-label="Article table" tabIndex={0} className="max-w-full overflow-x-auto">
+                    <table {...props} />
+                  </div>
+                ),
                 a: ({ href, children, ...props }) => {
                   const isExternal = typeof href === 'string' && /^https?:\/\//.test(href);
                   return (

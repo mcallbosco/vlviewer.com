@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import CategoryBadge from '@/components/CategoryBadge';
@@ -26,6 +26,25 @@ const filters = [
 
 export default function BlogList({ posts }: BlogListProps) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const filterControls = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const restoreCategory = () => {
+      const category = new URLSearchParams(window.location.search).get('category');
+      setSelectedCategory(filters.some(filter => filter.name === category) ? category : null);
+    };
+    restoreCategory();
+    window.addEventListener('popstate', restoreCategory);
+    return () => window.removeEventListener('popstate', restoreCategory);
+  }, []);
+
+  function selectCategory(category: string | null) {
+    const url = new URL(window.location.href);
+    if (category) url.searchParams.set('category', category);
+    else url.searchParams.delete('category');
+    window.history.replaceState(window.history.state, '', url);
+    setSelectedCategory(category);
+  }
 
   const filteredPosts = selectedCategory
     ? posts.filter(post => post.game === selectedCategory)
@@ -33,11 +52,12 @@ export default function BlogList({ posts }: BlogListProps) {
 
   return (
     <>
-      <div className="flex flex-wrap gap-3 mb-8">
+      <div ref={filterControls} className="flex flex-wrap gap-3 mb-8">
         {filters.map((filter) => (
           <button
             key={filter.name}
-            onClick={() => setSelectedCategory(selectedCategory === filter.name ? null : filter.name)}
+            aria-pressed={selectedCategory === filter.name}
+            onClick={() => selectCategory(selectedCategory === filter.name ? null : filter.name)}
             className={`flex items-center px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 border ${
               selectedCategory === filter.name
                 ? 'bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-500/20'
@@ -48,7 +68,7 @@ export default function BlogList({ posts }: BlogListProps) {
               <div className="relative w-5 h-5 mr-2">
                 <Image 
                   src={filter.icon} 
-                  alt={filter.name} 
+                  alt=""
                   fill 
                   className="object-contain"
                   sizes="20px"
@@ -83,7 +103,10 @@ export default function BlogList({ posts }: BlogListProps) {
           <div className="text-center py-12 bg-gray-800/20 rounded-lg border border-gray-800 border-dashed">
             <p className="text-gray-500">No posts found for this category.</p>
             <button 
-              onClick={() => setSelectedCategory(null)}
+              onClick={() => {
+                filterControls.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+                selectCategory(null);
+              }}
               className="mt-2 text-blue-400 hover:text-blue-300 text-sm font-medium"
             >
               Clear filter

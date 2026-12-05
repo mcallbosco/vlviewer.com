@@ -103,7 +103,7 @@ export default function ContributorsPage() {
                     <h3 className="text-lg font-medium text-white truncate group-hover:text-blue-400 transition-colors">
                       {displayName}
                     </h3>
-                    <div className="flex items-baseline space-x-1">
+                    <div className="flex flex-wrap items-baseline gap-x-1">
                       <span className="text-xl font-bold text-blue-400">
                         {contributor.transcription_count.toLocaleString()}
                       </span>
