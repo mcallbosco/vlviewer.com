@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import CategoryBadge from '@/components/CategoryBadge';
@@ -24,19 +25,19 @@ const filters = [
   { name: 'Apex Legends', icon: '/Games/Apex/Icons/apex.png' },
 ];
 
+function CategoryFromUrl({ onChange }: { onChange: (category: string | null) => void }) {
+  const category = useSearchParams().get('category');
+
+  useEffect(() => {
+    onChange(filters.some(filter => filter.name === category) ? category : null);
+  }, [category, onChange]);
+
+  return null;
+}
+
 export default function BlogList({ posts }: BlogListProps) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const filterControls = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const restoreCategory = () => {
-      const category = new URLSearchParams(window.location.search).get('category');
-      setSelectedCategory(filters.some(filter => filter.name === category) ? category : null);
-    };
-    restoreCategory();
-    window.addEventListener('popstate', restoreCategory);
-    return () => window.removeEventListener('popstate', restoreCategory);
-  }, []);
 
   function selectCategory(category: string | null) {
     const url = new URL(window.location.href);
@@ -52,6 +53,9 @@ export default function BlogList({ posts }: BlogListProps) {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <CategoryFromUrl onChange={setSelectedCategory} />
+      </Suspense>
       <div ref={filterControls} className="flex flex-wrap gap-3 mb-8">
         {filters.map((filter) => (
           <button
