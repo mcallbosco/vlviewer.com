@@ -43,7 +43,7 @@ export default function BlogList({ posts }: BlogListProps) {
     const url = new URL(window.location.href);
     if (category) url.searchParams.set('category', category);
     else url.searchParams.delete('category');
-    window.history.replaceState(window.history.state, '', url);
+    window.history.replaceState(null, '', url);
     setSelectedCategory(category);
   }
 
