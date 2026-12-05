@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -25,27 +25,11 @@ const filters = [
   { name: 'Apex Legends', icon: '/Games/Apex/Icons/apex.png' },
 ];
 
-function CategoryFromUrl({ onChange }: { onChange: (category: string | null) => void }) {
-  const category = useSearchParams().get('category');
-
-  useEffect(() => {
-    onChange(filters.some(filter => filter.name === category) ? category : null);
-  }, [category, onChange]);
-
-  return null;
-}
-
-export default function BlogList({ posts }: BlogListProps) {
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+function BlogListContent({ posts, selectedCategory, onSelectCategory }: BlogListProps & {
+  selectedCategory: string | null;
+  onSelectCategory?: (category: string | null) => void;
+}) {
   const filterControls = useRef<HTMLDivElement>(null);
-
-  function selectCategory(category: string | null) {
-    const url = new URL(window.location.href);
-    if (category) url.searchParams.set('category', category);
-    else url.searchParams.delete('category');
-    window.history.replaceState(null, '', url);
-    setSelectedCategory(category);
-  }
 
   const filteredPosts = selectedCategory
     ? posts.filter(post => post.game === selectedCategory)
@@ -53,15 +37,12 @@ export default function BlogList({ posts }: BlogListProps) {
 
   return (
     <>
-      <Suspense fallback={null}>
-        <CategoryFromUrl onChange={setSelectedCategory} />
-      </Suspense>
       <div ref={filterControls} className="flex flex-wrap gap-3 mb-8">
         {filters.map((filter) => (
           <button
             key={filter.name}
             aria-pressed={selectedCategory === filter.name}
-            onClick={() => selectCategory(selectedCategory === filter.name ? null : filter.name)}
+            onClick={() => onSelectCategory?.(selectedCategory === filter.name ? null : filter.name)}
             className={`flex items-center px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 border ${
               selectedCategory === filter.name
                 ? 'bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-500/20'
@@ -109,7 +90,7 @@ export default function BlogList({ posts }: BlogListProps) {
             <button 
               onClick={() => {
                 filterControls.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
-                selectCategory(null);
+                onSelectCategory?.(null);
               }}
               className="mt-2 text-blue-400 hover:text-blue-300 text-sm font-medium"
             >
@@ -119,5 +100,27 @@ export default function BlogList({ posts }: BlogListProps) {
         )}
       </div>
     </>
+  );
+}
+
+function FilteredBlogList({ posts }: BlogListProps) {
+  const category = useSearchParams().get('category');
+  const selectedCategory = filters.some(filter => filter.name === category) ? category : null;
+
+  function selectCategory(nextCategory: string | null) {
+    const url = new URL(window.location.href);
+    if (nextCategory) url.searchParams.set('category', nextCategory);
+    else url.searchParams.delete('category');
+    window.history.replaceState(null, '', url);
+  }
+
+  return <BlogListContent posts={posts} selectedCategory={selectedCategory} onSelectCategory={selectCategory} />;
+}
+
+export default function BlogList({ posts }: BlogListProps) {
+  return (
+    <Suspense fallback={<BlogListContent posts={posts} selectedCategory={null} />}>
+      <FilteredBlogList posts={posts} />
+    </Suspense>
   );
 }
