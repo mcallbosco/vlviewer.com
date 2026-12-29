@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "predev": "node scripts/generate-ai-files.mjs",
+    "predev": "node scripts/fetch-contributors.mjs && node scripts/generate-ai-files.mjs",
     "prebuild": "node scripts/fetch-contributors.mjs && node scripts/generate-ai-files.mjs",
     "build": "next build",
     "start": "next start",
@@ -28,6 +28,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.2.0",
+    "parse5": "^7.3.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

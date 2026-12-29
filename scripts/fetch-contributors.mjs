@@ -1,245 +1,83 @@
-import { execFileSync } from 'child_process';
-import fs from 'fs';
-import path from 'path';
-import { createInterface } from 'readline';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { parse } from 'parse5';
 
-const REPO_URL = 'https://github.com/mcallbosco/Deadlock-Transcriptions.git';
-const REPO_OWNER = 'mcallbosco';
-const REPO_NAME = 'Deadlock-Transcriptions';
-const TEMP_DIR = path.join(process.cwd(), 'temp_deadlock_transcriptions');
-const OUTPUT_FILE = path.join(process.cwd(), 'src', 'data', 'contributors.json');
-const OFFSETS_FILE = path.join(process.cwd(), 'src', 'data', 'contributor_offsets.json');
+const leaderboard = 'https://deadlock.vlviewer.com/contributors/';
 
-// Ensure output directory exists
-const outputDir = path.dirname(OUTPUT_FILE);
-if (!fs.existsSync(outputDir)) {
-  fs.mkdirSync(outputDir, { recursive: true });
+// GitHub IDs from Deadlock-Transcriptions authors and the former credit offsets.
+// Only use confirmed matches. A public display name alone isn't a GitHub login.
+const githubIds = new Map(Object.entries({
+  ArcherOfLegend: 92534692,
+  retrogradual: 16451526,
+  julescoda: 90164910,
+  Mugi: 258102263,
+  'A-Crooked-Place': 114519692,
+  'Jay Batalla': 17421428,
+  Valvify: 10323250,
+  anthonypollos: 89804404,
+  youremother23: 228110457,
+  dgucwa: 10928733,
+  spironoo: 65621024,
+  'sundown-soleil': 256998457,
+  starma1den: 256740458,
+}));
+
+function elements(node, tag) {
+  return node.childNodes.filter(child => child.tagName === tag);
 }
 
-function cleanUp() {
-  if (fs.existsSync(TEMP_DIR)) {
-    console.log('Cleaning up temp directory...');
-    fs.rmSync(TEMP_DIR, { recursive: true, force: true });
+function find(node, tag) {
+  if (node.tagName === tag) return node;
+  for (const child of node.childNodes ?? []) {
+    const match = find(child, tag);
+    if (match) return match;
   }
 }
 
-function getOffsets() {
-  if (fs.existsSync(OFFSETS_FILE)) {
-    try {
-      return JSON.parse(fs.readFileSync(OFFSETS_FILE, 'utf8'));
-    } catch (error) {
-      console.warn('Failed to read offsets file:', error.message);
-    }
-  }
-  return {};
+function text(node) {
+  return node.value ?? node.childNodes.map(text).join('');
 }
 
-async function fetchGitHubUser(commitHash) {
-  try {
-    const response = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/commits/${commitHash}`, {
-      headers: {
-        'User-Agent': 'VLViewer-Contributor-Fetcher',
-        'Accept': 'application/vnd.github.v3+json'
-      }
-    });
-    
-    if (!response.ok) {
-        if (response.status === 403 || response.status === 429) {
-            console.warn('GitHub API rate limit exceeded. Avatars may be missing.');
-        }
-        return null;
-    }
-    
-    const data = await response.json();
-    if (data.author) {
-      return {
-        login: data.author.login,
-        avatar_url: data.author.avatar_url,
-        html_url: data.author.html_url
-      };
-    }
-    return null;
-  } catch (error) {
-    console.warn(`Failed to fetch metadata for commit ${commitHash}:`, error.message);
-    return null;
+function parseRow(row) {
+  const header = find(row, 'th');
+  const count = find(row, 'td');
+  if (!header || !count) throw new Error('Unexpected leaderboard row');
+  const [avatar, profile] = elements(find(header, 'div'), 'div');
+  const [name, ...details] = elements(profile, 'div').map(text);
+  const creditCount = Number(text(count).replaceAll(',', ''));
+  if (!name || !Number.isSafeInteger(creditCount) || creditCount < 1) {
+    throw new Error('Invalid leaderboard profile or count');
   }
+  const src = find(avatar, 'img')?.attrs.find(attr => attr.name === 'src')?.value;
+  if (src && !/^\/contributor-avatars\/[a-f0-9]{64}\.(png|jpg|webp|gif)$/.test(src)) {
+    throw new Error('Unexpected leaderboard portrait path');
+  }
+  return { name, details, creditCount, portrait: src ? new URL(src, leaderboard).href : '' };
 }
 
-async function fetchGitHubUserByLogin(login) {
-  try {
-    const response = await fetch(`https://api.github.com/users/${login}`, {
-      headers: {
-        'User-Agent': 'VLViewer-Contributor-Fetcher',
-        'Accept': 'application/vnd.github.v3+json'
-      }
-    });
-    
-    if (!response.ok) {
-        return null;
-    }
-    
-    const data = await response.json();
-    return {
-      login: data.login,
-      avatar_url: data.avatar_url,
-      html_url: data.html_url
-    };
-  } catch (error) {
-    console.warn(`Failed to fetch metadata for login ${login}:`, error.message);
-    return null;
+// The public static viewer already applies Manager visibility and credit rules.
+const response = await fetch(leaderboard, { signal: AbortSignal.timeout(15000) });
+if (!response.ok) throw new Error(`Leaderboard returned HTTP ${response.status}`);
+const table = find(parse(await response.text()), 'table');
+if (!table || !text(find(table, 'thead')).includes('Transcript contributions')) {
+  throw new Error('Deadlock leaderboard missing or changed');
+}
+const rows = elements(find(table, 'tbody'), 'tr');
+const contributors = rows.length === 1 && text(rows[0]) === 'No transcript contributions to show yet.'
+  ? [] : rows.map(parseRow);
+
+const seen = new Set();
+const ambiguous = new Set();
+for (const { name } of contributors) {
+  if (seen.has(name)) ambiguous.add(name);
+  seen.add(name);
+}
+for (const contributor of contributors) {
+  const id = githubIds.get(contributor.name);
+  if (!contributor.portrait && id && !ambiguous.has(contributor.name)) {
+    contributor.portrait = `https://avatars.githubusercontent.com/u/${id}?s=96`;
   }
 }
 
-async function main() {
-  try {
-    cleanUp();
-
-    console.log(`Cloning ${REPO_URL}...`);
-    execFileSync('git', ['clone', '--no-checkout', REPO_URL, TEMP_DIR], { stdio: 'inherit' });
-
-    console.log('Analyzing git log...');
-    // Get log with patches for JSON files
-    // Format: "HASH|||AUTHOR_NAME|||AUTHOR_EMAIL" followed by the patch
-    // Stream the patch history through a file so repository growth cannot exceed
-    // a child-process output buffer or require the entire log in memory.
-    const logFile = path.join(TEMP_DIR, 'contributors-log.txt');
-    const logFd = fs.openSync(logFile, 'w');
-    try {
-      execFileSync('git', [
-        'log', '--no-merges', '--pretty=format:|||COMMIT|||%H|||%an|||%ae', '-p', '--', '*.json',
-      ], { cwd: TEMP_DIR, stdio: ['ignore', logFd, 'inherit'] });
-    } finally {
-      fs.closeSync(logFd);
-    }
-
-    const contributorsMap = {}; // Keyed by Name initially
-    let currentAuthor = null;
-    let currentHash = null;
-    
-    const lines = createInterface({ input: fs.createReadStream(logFile), crlfDelay: Infinity });
-    
-    for await (const line of lines) {
-      if (line.startsWith('|||COMMIT|||')) {
-        const parts = line.split('|||');
-        if (parts.length >= 4) {
-            const hash = parts[2].trim();
-            const name = parts[3].trim();
-            // const email = parts[4].trim(); // Available if needed
-            
-            currentAuthor = name;
-            currentHash = hash;
-            
-            if (!contributorsMap[currentAuthor]) {
-              contributorsMap[currentAuthor] = {
-                name: currentAuthor,
-                lines: 0,
-                transcription_count: 0,
-                last_commit: currentHash
-              };
-            }
-        }
-      } else if (currentAuthor) {
-        // Check for added lines in the patch
-        if (line.startsWith('+') && !line.startsWith('+++')) {
-          // It's an added line. Check for "text": pattern
-          if (line.includes('"text":')) {
-             contributorsMap[currentAuthor].transcription_count++;
-          }
-          contributorsMap[currentAuthor].lines++;
-        }
-      }
-    }
-
-    // Filter initially to those with content
-    let rawContributors = Object.values(contributorsMap).filter(c => c.transcription_count > 0);
-    console.log(`Found ${rawContributors.length} unique author names. Fetching GitHub metadata...`);
-
-    const finalContributorsMap = {}; // Keyed by GitHub Login (if available) or Name
-
-    // Process sequentially to respect rate limits gently, though parallel is faster.
-    // Given the small number (20), sequential is fine and safer for logs.
-    for (const contributor of rawContributors) {
-        // console.log(`Fetching data for ${contributor.name}...`);
-        const ghData = await fetchGitHubUser(contributor.last_commit);
-        
-        let key = contributor.name;
-        if (ghData && ghData.login) {
-            key = ghData.login;
-        }
-
-        if (!finalContributorsMap[key]) {
-            finalContributorsMap[key] = {
-                name: contributor.name, // Default to git name
-                lines: 0,
-                transcription_count: 0,
-                ...ghData // Add login, avatar_url, html_url
-            };
-        }
-
-        // Merge stats
-        finalContributorsMap[key].lines += contributor.lines;
-        finalContributorsMap[key].transcription_count += contributor.transcription_count;
-        
-        // If the new entry has a login and the existing one didn't (rare in this loop logic), update.
-        if (ghData && !finalContributorsMap[key].login) {
-             Object.assign(finalContributorsMap[key], ghData);
-        }
-    }
-
-    // Apply manual offsets and additions
-    const offsets = getOffsets();
-    console.log(`Applying offsets and manual entries for ${Object.keys(offsets).length} users...`);
-    for (const [key, offset] of Object.entries(offsets)) {
-        if (!finalContributorsMap[key]) {
-            console.log(`Creating manual entry for "${key}"...`);
-            finalContributorsMap[key] = {
-                name: key,
-                lines: 0,
-                transcription_count: 0
-            };
-            
-            // If they provided a login but no metadata, try to fetch it
-            const login = offset.login || key;
-            if (!offset.avatar_url || !offset.html_url) {
-                const ghData = await fetchGitHubUserByLogin(login);
-                if (ghData) {
-                    Object.assign(finalContributorsMap[key], ghData);
-                }
-            }
-        }
-
-        // Apply numeric offsets (additive)
-        if (offset.transcription_count !== undefined) {
-            finalContributorsMap[key].transcription_count += offset.transcription_count;
-        }
-        if (offset.lines !== undefined) {
-            finalContributorsMap[key].lines += offset.lines;
-        }
-
-        // Apply field overrides (non-numeric fields or explicit overrides)
-        for (const [field, value] of Object.entries(offset)) {
-            if (field !== 'transcription_count' && field !== 'lines') {
-                finalContributorsMap[key][field] = value;
-            }
-        }
-    }
-
-    const sortedContributors = Object.values(finalContributorsMap)
-      .filter(c => c.login !== 'mcallbosco' && c.name !== 'copilot-swe-agent[bot]' && c.login !== 'jay-batalla')
-      .filter(c => c.name?.toLowerCase() !== 'codex' && c.login?.toLowerCase() !== 'codex')
-      .sort((a, b) => b.transcription_count - a.transcription_count);
-
-    console.log(`Resolved ${sortedContributors.length} unique contributors.`);
-    
-    fs.writeFileSync(OUTPUT_FILE, JSON.stringify(sortedContributors, null, 2));
-    console.log(`Wrote data to ${OUTPUT_FILE}`);
-
-  } catch (error) {
-    console.error('Error fetching contributors:', error);
-    process.exitCode = 1;
-  } finally {
-    cleanUp();
-  }
-}
-
-main();
+await mkdir('src/data', { recursive: true });
+await writeFile('src/data/contributors.json', JSON.stringify(contributors, null, 2) + '\n');
+console.log(`Imported ${contributors.length} Deadlock contributors`);
