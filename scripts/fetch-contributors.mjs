@@ -3,24 +3,6 @@ import { parse } from 'parse5';
 
 const leaderboard = 'https://deadlock.vlviewer.com/contributors/';
 
-// GitHub IDs from Deadlock-Transcriptions authors and the former credit offsets.
-// Only use confirmed matches. A public display name alone isn't a GitHub login.
-const githubIds = new Map(Object.entries({
-  ArcherOfLegend: 92534692,
-  retrogradual: 16451526,
-  julescoda: 90164910,
-  Mugi: 258102263,
-  'A-Crooked-Place': 114519692,
-  'Jay Batalla': 17421428,
-  Valvify: 10323250,
-  anthonypollos: 89804404,
-  youremother23: 228110457,
-  dgucwa: 10928733,
-  spironoo: 65621024,
-  'sundown-soleil': 256998457,
-  starma1den: 256740458,
-}));
-
 function elements(node, tag) {
   return node.childNodes.filter(child => child.tagName === tag);
 }
@@ -64,19 +46,6 @@ if (!table || !text(find(table, 'thead')).includes('Transcript contributions')) 
 const rows = elements(find(table, 'tbody'), 'tr');
 const contributors = rows.length === 1 && text(rows[0]) === 'No transcript contributions to show yet.'
   ? [] : rows.map(parseRow);
-
-const seen = new Set();
-const ambiguous = new Set();
-for (const { name } of contributors) {
-  if (seen.has(name)) ambiguous.add(name);
-  seen.add(name);
-}
-for (const contributor of contributors) {
-  const id = githubIds.get(contributor.name);
-  if (!contributor.portrait && id && !ambiguous.has(contributor.name)) {
-    contributor.portrait = `https://avatars.githubusercontent.com/u/${id}?s=96`;
-  }
-}
 
 await mkdir('src/data', { recursive: true });
 await writeFile('src/data/contributors.json', JSON.stringify(contributors, null, 2) + '\n');
