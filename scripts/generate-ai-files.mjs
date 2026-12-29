@@ -81,7 +81,7 @@ function loadContributorNames() {
   if (!fs.existsSync(CONTRIBUTORS_FILE)) return [];
   try {
     const data = JSON.parse(fs.readFileSync(CONTRIBUTORS_FILE, 'utf8'));
-    return data.map((c) => c.login || c.name).filter(Boolean);
+    return data.map((c) => c.name).filter(Boolean);
   } catch {
     return [];
   }

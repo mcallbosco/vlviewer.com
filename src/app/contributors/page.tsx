@@ -1,5 +1,5 @@
 import React from 'react';
-import contributorsData from '@/data/contributors.json';
+import contributors from '@/data/contributors.json';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import JsonLd from '@/components/JsonLd';
@@ -18,18 +18,6 @@ export const metadata: Metadata = {
     type: 'website',
   },
 };
-
-interface Contributor {
-  name: string;
-  lines: number;
-  transcription_count: number;
-  login?: string;
-  avatar_url?: string;
-  html_url?: string;
-}
-
-// Cast data to ensure type safety
-const contributors: Contributor[] = contributorsData as Contributor[];
 
 export default function ContributorsPage() {
   return (
@@ -50,7 +38,7 @@ export default function ContributorsPage() {
         </div>
       </header>
 
-      <main className="flex-grow container mx-auto px-4 py-12 max-w-7xl">
+      <main className="flex-grow container mx-auto px-4 py-12 max-w-4xl">
         <JsonLd
           data={{
             '@context': 'https://schema.org',
@@ -62,82 +50,45 @@ export default function ContributorsPage() {
             isPartOf: { '@id': `${SITE_URL}/#website` },
           }}
         />
-        <div className="text-center mb-12">
-          <h1 className="text-4xl md:text-5xl font-bold mb-4 text-blue-400">
-            Contributors
-          </h1>
-          <p className="text-lg text-gray-400 max-w-2xl mx-auto">
-            A huge thank you to everyone who has contributed to the Deadlock Transcriptions project.
-          </p>
-        </div>
-
-        <div className="bg-gray-900/50 rounded-2xl p-8 border border-gray-800 shadow-xl">
-          <h2 className="text-2xl font-semibold mb-6 pb-4 border-b border-gray-800 flex items-center">
-            Deadlock Transcript Contributors
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {contributors.map((contributor, index) => {
-              const displayName = contributor.login || contributor.name;
-              const profileUrl = contributor.html_url;
-
-              const CardContent = () => (
-                <div className="flex items-center space-x-4">
-                  <div className="flex-shrink-0 h-12 w-12 rounded-full bg-gray-700 overflow-hidden shadow-lg group-hover:scale-110 transition-transform duration-300 border-2 border-transparent group-hover:border-blue-400">
-                    {contributor.avatar_url ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={contributor.avatar_url}
-                        alt={`${displayName} avatar`}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="h-full w-full bg-gradient-to-br from-blue-600 to-purple-600 flex items-center justify-center">
-                        <span className="text-xl font-bold text-white">
-                          {displayName.charAt(0).toUpperCase()}
-                        </span>
+        <h1 className="mb-4 text-2xl font-bold text-white sm:text-3xl">Contributors</h1>
+        <div className="overflow-hidden rounded-lg border border-gray-700 bg-gray-800">
+          <table className="w-full table-fixed border-collapse text-left">
+            <colgroup><col /><col className="w-28 sm:w-48" /></colgroup>
+            <thead className="border-b border-gray-700 bg-gray-900/40 text-sm text-gray-300">
+              <tr>
+                <th scope="col" className="px-3 py-3 font-semibold sm:px-5">Contributor</th>
+                <th scope="col" className="px-3 py-3 text-right font-semibold sm:px-5">Transcript contributions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-700">
+              {contributors.map(({ name, details, portrait, creditCount }, index) => (
+                <tr key={index}>
+                  <th scope="row" className="px-3 py-3 align-top font-normal sm:px-5 sm:py-4">
+                    <div className="flex items-start gap-3 sm:gap-4">
+                      <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-gray-700 text-sm font-semibold text-gray-200 sm:size-12" aria-hidden="true">
+                        {portrait
+                          // eslint-disable-next-line @next/next/no-img-element
+                          ? <img src={portrait} alt="" width={48} height={48} loading="lazy" className="size-full object-cover" />
+                          : Array.from(name).slice(0, 2).join('').toUpperCase()}
                       </div>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-lg font-medium text-white truncate group-hover:text-blue-400 transition-colors">
-                      {displayName}
-                    </h3>
-                    <div className="flex flex-wrap items-baseline gap-x-1">
-                      <span className="text-xl font-bold text-blue-400">
-                        {contributor.transcription_count.toLocaleString()}
-                      </span>
-                      <span className="text-xs text-gray-500 uppercase tracking-wide">
-                        Transcriptions
-                      </span>
+                      <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
+                        <div className="font-semibold text-white">{name}</div>
+                        {details.map((line, i) => (
+                          <div key={i} className="whitespace-pre-line text-sm text-gray-400">{line}</div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                </div>
-              );
-
-              return (
-                <div
-                  key={`${contributor.name}-${index}`}
-                  className="bg-gray-800/80 rounded-xl border border-gray-700 hover:border-blue-500/50 hover:bg-gray-800 transition-all duration-300 group overflow-hidden"
-                >
-                  {profileUrl ? (
-                    <a
-                      href={profileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block p-5 w-full h-full"
-                    >
-                      <CardContent />
-                    </a>
-                  ) : (
-                    <div className="p-5 w-full h-full">
-                      <CardContent />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  </th>
+                  <td className="px-3 py-3 text-right font-semibold tabular-nums text-gray-100 sm:px-5 sm:py-4">
+                    {creditCount.toLocaleString('en-US')}
+                  </td>
+                </tr>
+              ))}
+              {!contributors.length && (
+                <tr><td colSpan={2} className="px-5 py-6 text-gray-400">No transcript contributions to show yet.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </main>
 
